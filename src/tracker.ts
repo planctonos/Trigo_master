@@ -11,8 +11,7 @@ export function getStudentCode() {
   }
   return localStorage.getItem("portail_maths_code") || "ANONYME";
 }
-
-export async function envoyerScore(appId, score, durationSec = 0, details = {}) {
+export async function envoyerScore(appId: string, score: number, durationSec = 0, details = {}) {
   await fetch(`${SUPABASE_URL}/rest/v1/resultats`, {
     method: "POST",
     headers: {
