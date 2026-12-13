@@ -18,6 +18,7 @@ import { Game1Radians } from './components/games/Game1Radians';
 import { Game2Values } from './components/games/Game2Values';
 import { Game3Formulas } from './components/games/Game3Formulas';
 import { Game4Challenge } from './components/games/Game4Challenge';
+import { envoyerScore } from './tracker';
 
 type ActiveTab = 'game1' | 'game2' | 'game3' | 'game4' | 'achievements';
 
@@ -35,6 +36,19 @@ export function App() {
   } = useProgression();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('game1');
+
+  const [serie, setSerie] = useState({ total: 0, bonnes: 0 });
+
+  const suivreReponse = (isCorrect: boolean) => {
+    const total = serie.total + 1;
+    const bonnes = serie.bonnes + (isCorrect ? 1 : 0);
+    if (total >= 5) {
+      envoyerScore('1ere-trigo-cercle', (bonnes / 5) * 100, 0, { onglet: activeTab });
+      setSerie({ total: 0, bonnes: 0 });
+    } else {
+      setSerie({ total, bonnes });
+    }
+  };
 
   const unlockedAchievementObj = recentAchievement
     ? INITIAL_ACHIEVEMENTS.find((a) => a.id === recentAchievement)
@@ -289,14 +303,16 @@ export function App() {
               secondeMode={progress.secondeMode}
               newlyUnlockedItems={newlyUnlockedItems}
               onDismissUnlock={dismissNewUnlock}
-              onAnswer={(isCorrect, tier, helpLevel, isExtendedWinding) =>
+              onAnswer={(isCorrect, tier, helpLevel, isExtendedWinding) => {
+                suivreReponse(isCorrect);
                 recordAnswer({
                   isCorrect,
                   game: 'game1',
                   tier,
                   helpLevelUsed: helpLevel,
                   isExtendedWinding,
-                })
+                });
+              }}
               }
             />
           )}
@@ -307,25 +323,27 @@ export function App() {
               secondeMode={progress.secondeMode}
               newlyUnlockedItems={newlyUnlockedItems}
               onDismissUnlock={dismissNewUnlock}
-              onAnswer={(isCorrect, subMode, helpLevel) =>
+              onAnswer={(isCorrect, subMode, helpLevel) => {
+                suivreReponse(isCorrect);
                 recordAnswer({
                   isCorrect,
                   game: subMode,
                   helpLevelUsed: helpLevel,
                 })
-              }
+              }}
             />
           )}
 
           {activeTab === 'game3' && !progress.secondeMode && (
             <Game3Formulas
-              onAnswer={(isCorrect, helpLevel) =>
+              onAnswer={(isCorrect, helpLevel) => {
+                suivreReponse(isCorrect);
                 recordAnswer({
                   isCorrect,
                   game: 'game3',
                   helpLevelUsed: helpLevel,
                 })
-              }
+              }}
             />
           )}
 
@@ -333,13 +351,14 @@ export function App() {
             <Game4Challenge
               progress={progress}
               onFinishChallenge={recordChallengeResult}
-              onStepAnswer={(isCorrect) =>
+              onStepAnswer={(isCorrect) => {
+                suivreReponse(isCorrect);                
                 recordAnswer({
                   isCorrect,
                   game: 'game2_qcm',
                   helpLevelUsed: 1,
                 })
-              }
+              }}
             />
           )}
 
