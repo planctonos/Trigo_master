@@ -1,6 +1,5 @@
 const SUPABASE_URL = "https://ierjirtpdjwwfnxvmfkf.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_XqimmktGp2w0wJkkSHfrzg_p-0K66ts
-";
+const SUPABASE_ANON_KEY = "sb_publishable_XqimmktGp2w0wJkkSHfrzg_p-0K66ts";
 
 export function getStudentCode() {
   const codeUrl = new URLSearchParams(window.location.search).get("code");
