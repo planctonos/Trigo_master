@@ -36,7 +36,6 @@ export function App() {
   } = useProgression();
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('game1');
-
   const [serie, setSerie] = useState({ total: 0, bonnes: 0 });
 
   const suivreReponse = (isCorrect: boolean) => {
@@ -313,7 +312,6 @@ export function App() {
                   isExtendedWinding,
                 });
               }}
-              }
             />
           )}
 
@@ -329,7 +327,7 @@ export function App() {
                   isCorrect,
                   game: subMode,
                   helpLevelUsed: helpLevel,
-                })
+                });
               }}
             />
           )}
@@ -342,7 +340,7 @@ export function App() {
                   isCorrect,
                   game: 'game3',
                   helpLevelUsed: helpLevel,
-                })
+                });
               }}
             />
           )}
@@ -352,12 +350,12 @@ export function App() {
               progress={progress}
               onFinishChallenge={recordChallengeResult}
               onStepAnswer={(isCorrect) => {
-                suivreReponse(isCorrect);                
+                suivreReponse(isCorrect);
                 recordAnswer({
                   isCorrect,
                   game: 'game2_qcm',
                   helpLevelUsed: 1,
-                })
+                });
               }}
             />
           )}
