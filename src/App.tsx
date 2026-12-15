@@ -22,6 +22,21 @@ import { envoyerScore } from './tracker';
 
 type ActiveTab = 'game1' | 'game2' | 'game3' | 'game4' | 'achievements';
 
+const TAB_TO_APP_ID: Record<Exclude<ActiveTab, 'achievements'>, string> = {
+  game1: 'trigo-1-angles',
+  game2: 'trigo-2-valeurs',
+  game3: 'trigo-3-associes',
+  game4: 'trigo-4-defi',
+};
+
+function getInitialTab(): ActiveTab {
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  if (tab === 'game1' || tab === 'game2' || tab === 'game3' || tab === 'game4') {
+    return tab;
+  }
+  return 'game1';
+}
+
 export function App() {
   const {
     progress,
@@ -35,25 +50,97 @@ export function App() {
     dismissNewUnlock,
   } = useProgression();
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>('game1');
-  const [serie, setSerie] = useState({ total: 0, bonnes: 0 });
+  const [activeTab, setActiveTab] = useState<ActiveTab>(getInitialTab);
+  const [serie, setSerie] = useState({
+    total: 0,
+    points: 0,
+    bonnes: 0,
+    aides: 0,
+    paliers: [] as string[],
+    enroulementEtendu: false,
+  });
 
-  const suivreReponse = (isCorrect: boolean) => {
-    const total = serie.total + 1;
-    const bonnes = serie.bonnes + (isCorrect ? 1 : 0);
-    if (total >= 5) {
-      envoyerScore('1ere-trigo-cercle', (bonnes / 5) * 100, 0, { onglet: activeTab });
-      setSerie({ total: 0, bonnes: 0 });
-    } else {
-      setSerie({ total, bonnes });
+  // Activation automatique du mode Seconde si demandé par l'URL (?mode=seconde)
+  useEffect(() => {
+    const mode = new URLSearchParams(window.location.search).get('mode');
+    if (mode === 'seconde' && !progress.secondeMode) {
+      toggleSecondeMode();
     }
+  }, []);
+
+  const construireDetails = (extra: Record<string, unknown> = {}) => ({
+    onglet: activeTab,
+    mode_seconde: progress.secondeMode,
+    paliers_debloques: progress.unlockedTiers,
+    maitrise_paliers: progress.tierMastery,
+    enroulement_etendu: progress.extendedWindingUnlocked,
+    equations_debloquees: progress.game2EquationsUnlocked,
+    record_serie: progress.bestStreak,
+    succes_count: progress.unlockedAchievements.length,
+    succes_ids: progress.unlockedAchievements,
+    ...extra,
+  });
+
+  const suivreReponse = (
+    tab: Exclude<ActiveTab, 'achievements'>,
+    isCorrect: boolean,
+    helpLevel = 1,
+    tier?: string,
+    isExtendedWinding?: boolean
+  ) => {
+    const coeffAide = helpLevel <= 1 ? 1 : helpLevel === 2 ? 0.7 : 0.4;
+    const pointsQuestion = isCorrect ? coeffAide : 0;
+
+    const total = serie.total + 1;
+    const points = serie.points + pointsQuestion;
+    const bonnes = serie.bonnes + (isCorrect ? 1 : 0);
+    const aides = serie.aides + (helpLevel > 1 ? 1 : 0);
+    const paliers = tier && !serie.paliers.includes(tier)
+      ? [...serie.paliers, tier]
+      : serie.paliers;
+    const enroulementEtendu = serie.enroulementEtendu || Boolean(isExtendedWinding);
+
+    if (total >= 5) {
+      const scorePondere = Math.round((points / 5) * 100);
+      envoyerScore(
+        TAB_TO_APP_ID[tab],
+        scorePondere,
+        0,
+        construireDetails({
+          bonnes_brutes: `${bonnes}/5`,
+          aides_utilisees: aides,
+          paliers_travailles: paliers,
+          enroulement_teste: enroulementEtendu,
+        })
+      );
+      setSerie({ total: 0, points: 0, bonnes: 0, aides: 0, paliers: [], enroulementEtendu: false });
+    } else {
+      setSerie({ total, points, bonnes, aides, paliers, enroulementEtendu });
+    }
+  };
+
+  const handleFinishChallenge = (...args: Parameters<typeof recordChallengeResult>) => {
+    recordChallengeResult(...args);
+    const resultatDefi = (args[0] ?? {}) as Record<string, unknown>;
+    const scoreDefi = typeof resultatDefi.score === 'number'
+      ? Math.min(100, resultatDefi.score * 10)
+      : 80;
+
+    envoyerScore(
+      TAB_TO_APP_ID.game4,
+      scoreDefi,
+      typeof resultatDefi.duration === 'number' ? resultatDefi.duration : 90,
+      construireDetails({
+        type_session: 'fin_defi',
+        resultat_defi: resultatDefi,
+      })
+    );
   };
 
   const unlockedAchievementObj = recentAchievement
     ? INITIAL_ACHIEVEMENTS.find((a) => a.id === recentAchievement)
     : null;
 
-  // Fermeture automatique du pop-up de succès après 5 secondes
   useEffect(() => {
     if (!recentAchievement) return;
     const timer = setTimeout(() => {
@@ -75,7 +162,6 @@ export function App() {
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-slate-50 text-slate-900 flex flex-col">
-      {/* En-tête compact sur une seule barre */}
       <header className="shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2">
           <div className="flex items-center gap-2.5">
@@ -93,7 +179,6 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Série globale en cours */}
             <div
               title="Série de bonnes réponses consécutives (record personnel)"
               className="flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800"
@@ -105,7 +190,6 @@ export function App() {
               </span>
             </div>
 
-            {/* Bouton Mode Seconde */}
             <button
               type="button"
               onClick={() => {
@@ -125,7 +209,6 @@ export function App() {
               {progress.secondeMode ? 'Mode Seconde : Actif' : 'Mode Seconde'}
             </button>
 
-            {/* Bouton Réinitialiser */}
             <button
               type="button"
               onClick={handleReset}
@@ -138,7 +221,6 @@ export function App() {
         </div>
       </header>
 
-      {/* Pop-up flottant de succès (aucun décalage de la mise en page) */}
       {unlockedAchievementObj && (
         <div className="fixed bottom-5 right-5 z-50 max-w-sm animate-bounce">
           <div className="flex items-start gap-3 rounded-2xl border-2 border-amber-400 bg-white p-4 shadow-xl">
@@ -166,11 +248,8 @@ export function App() {
         </div>
       )}
 
-      {/* Contenu principal calé sur la hauteur restante */}
       <main className="mx-auto w-full max-w-7xl flex-1 min-h-0 flex flex-col px-4 py-2.5 gap-2.5">
-        {/* Barre d'onglets compacte des mini-jeux */}
         <nav className="shrink-0 flex flex-wrap items-center gap-2">
-          {/* Onglet 1 : Angles & Radians */}
           <button
             onClick={() => setActiveTab('game1')}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
@@ -183,7 +262,6 @@ export function App() {
             1. Angles & Radians
           </button>
 
-          {/* Onglet 2 : Valeurs & Équations */}
           <button
             disabled={!progress.game2Unlocked}
             onClick={() => {
@@ -214,7 +292,6 @@ export function App() {
             2. Valeurs & Équations
           </button>
 
-          {/* Onglet 3 : Angles associés (masqué en Mode Seconde) */}
           {!progress.secondeMode && (
             <button
               disabled={!progress.game3Unlocked}
@@ -247,7 +324,6 @@ export function App() {
             </button>
           )}
 
-          {/* Onglet 4 : Mode Défi */}
           <button
             disabled={!progress.game2Unlocked}
             onClick={() => {
@@ -278,7 +354,6 @@ export function App() {
             4. Mode Défi
           </button>
 
-          {/* Onglet Succès */}
           <button
             onClick={() => setActiveTab('achievements')}
             className={`ml-auto inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all ${
@@ -292,7 +367,6 @@ export function App() {
           </button>
         </nav>
 
-        {/* Conteneur du mini-jeu actif */}
         <div className="flex-1 min-h-0 flex flex-col">
           {activeTab === 'game1' && (
             <Game1Radians
@@ -303,7 +377,7 @@ export function App() {
               newlyUnlockedItems={newlyUnlockedItems}
               onDismissUnlock={dismissNewUnlock}
               onAnswer={(isCorrect, tier, helpLevel, isExtendedWinding) => {
-                suivreReponse(isCorrect);
+                suivreReponse('game1', isCorrect, helpLevel, tier, isExtendedWinding);
                 recordAnswer({
                   isCorrect,
                   game: 'game1',
@@ -322,7 +396,7 @@ export function App() {
               newlyUnlockedItems={newlyUnlockedItems}
               onDismissUnlock={dismissNewUnlock}
               onAnswer={(isCorrect, subMode, helpLevel) => {
-                suivreReponse(isCorrect);
+                suivreReponse('game2', isCorrect, helpLevel, subMode);
                 recordAnswer({
                   isCorrect,
                   game: subMode,
@@ -335,7 +409,7 @@ export function App() {
           {activeTab === 'game3' && !progress.secondeMode && (
             <Game3Formulas
               onAnswer={(isCorrect, helpLevel) => {
-                suivreReponse(isCorrect);
+                suivreReponse('game3', isCorrect, helpLevel);
                 recordAnswer({
                   isCorrect,
                   game: 'game3',
@@ -348,9 +422,9 @@ export function App() {
           {activeTab === 'game4' && (
             <Game4Challenge
               progress={progress}
-              onFinishChallenge={recordChallengeResult}
+              onFinishChallenge={handleFinishChallenge}
               onStepAnswer={(isCorrect) => {
-                suivreReponse(isCorrect);
+                suivreReponse('game4', isCorrect, 1);
                 recordAnswer({
                   isCorrect,
                   game: 'game2_qcm',
